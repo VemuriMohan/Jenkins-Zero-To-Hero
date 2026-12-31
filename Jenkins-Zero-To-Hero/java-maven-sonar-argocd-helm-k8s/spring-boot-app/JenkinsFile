@@ -19,7 +19,7 @@ pipeline {
         }
     }
 }
-}
+
     stage('Static Code Analysis') {
       environment {
         SONAR_URL = "http://localhost:9000"
