@@ -1,4 +1,6 @@
 
+
+```groovy
 pipeline {
     agent {
         docker {
@@ -8,19 +10,114 @@ pipeline {
     }
 
     stages {
+
+        stage('Checkout') {
+            steps {
+                sh 'echo passed'
+                // git branch: 'main', url: 'https://github.com/iam-veeramalla/Jenkins-Zero-To-Hero.git'
+            }
+        }
+
+        stage('Build and Test') {
+            steps {
+                dir('Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app') {
+                    sh 'mvn clean package'
+                }
+            }
+        }
+
         stage('Test SonarQube Connectivity') {
             steps {
                 sh '''
-                    echo "1. Docker container hostname:"
-                    hostname
+                    echo "Running as:"
+                    whoami
 
-                    echo "2. Resolve host gateway:"
+                    echo "Resolving SonarQube host:"
                     getent hosts host.docker.internal
 
-                    echo "3. Test SonarQube API:"
+                    echo "Testing SonarQube connection:"
                     curl -v http://host.docker.internal:9000/api/system/status
                 '''
             }
         }
+
+        stage('Static Code Analysis') {
+            environment {
+                SONAR_URL = 'http://host.docker.internal:9000'
+            }
+
+            steps {
+                dir('Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app') {
+                    withCredentials([
+                        string(
+                            credentialsId: 'sonarqube',
+                            variable: 'SONAR_AUTH_TOKEN'
+                        )
+                    ]) {
+                        sh '''
+                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
+                            -Dsonar.token=$SONAR_AUTH_TOKEN \
+                            -Dsonar.host.url=$SONAR_URL
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Build and Push Docker Image') {
+            environment {
+                DOCKER_IMAGE = "abhishekf5/ultimate-cicd:${BUILD_NUMBER}"
+                REGISTRY_CREDENTIALS = credentials('docker-cred')
+            }
+
+            steps {
+                script {
+                    sh '''
+                        cd java-maven-sonar-argocd-helm-k8s/spring-boot-app
+                        docker build -t ${DOCKER_IMAGE} .
+                    '''
+
+                    def dockerImage = docker.image("${DOCKER_IMAGE}")
+
+                    docker.withRegistry(
+                        'https://index.docker.io/v1/',
+                        'docker-cred'
+                    ) {
+                        dockerImage.push()
+                    }
+                }
+            }
+        }
+
+        stage('Update Deployment File') {
+            environment {
+                GIT_REPO_NAME = 'Jenkins-Zero-To-Hero'
+                GIT_USER_NAME = 'iam-veeramalla'
+            }
+
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'github',
+                        variable: 'GITHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        git config user.email "abhishek.xyz@gmail.com"
+                        git config user.name "Abhishek Veeramalla"
+
+                        sed -i "s/replaceImageTag/${BUILD_NUMBER}/g" java-maven-sonar-argocd-helm-k8s/spring-boot-app-manifests/deployment.yml
+
+                        git add java-maven-sonar-argocd-helm-k8s/spring-boot-app-manifests/deployment.yml
+
+                        git commit -m "Update deployment image to version ${BUILD_NUMBER}"
+
+                        git push https://${GITHUB_TOKEN}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME} HEAD:main
+                    '''
+                }
+            }
+        }
     }
 }
+```
+
