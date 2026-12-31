@@ -20,16 +20,25 @@ pipeline {
     }
 }
 
-    stage('Static Code Analysis') {
-      environment {
-        SONAR_URL = "http://localhost:9000"
-      }
-      steps {
-        withCredentials([string(credentialsId: 'sonarqube', variable: 'SONAR_AUTH_TOKEN')]) {
-          sh 'cd Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app && mvn sonar:sonar -Dsonar.login=$SONAR_AUTH_TOKEN -Dsonar.host.url=${SONAR_URL}'
-        }
-      }
+   stage('Static Code Analysis') {
+    environment {
+        SONAR_URL = "http://<SONARQUBE_HOST_IP>:9000"
     }
+    steps {
+        dir('Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app') {
+            withCredentials([string(
+                credentialsId: 'sonarqube',
+                variable: 'SONAR_AUTH_TOKEN'
+            )]) {
+                sh '''
+                    mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
+                    -Dsonar.token=$SONAR_AUTH_TOKEN \
+                    -Dsonar.host.url=$SONAR_URL
+                '''
+            }
+        }
+    }
+}
     stage('Build and Push Docker Image') {
       environment {
         DOCKER_IMAGE = "abhishekf5/ultimate-cicd:${BUILD_NUMBER}"
