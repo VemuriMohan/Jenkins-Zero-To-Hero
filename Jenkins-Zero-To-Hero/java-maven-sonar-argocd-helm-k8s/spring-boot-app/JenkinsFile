@@ -21,8 +21,9 @@ pipeline {
 }
 
    stage('Static Code Analysis') {
-    environment {
-        SONAR_URL = "http://localhost:9000"
+   environment {
+    SONAR_URL = "http://127.0.0.1:9000"
+}
     }
     steps {
         dir('Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app') {
