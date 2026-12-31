@@ -12,19 +12,13 @@ pipeline {
         //git branch: 'main', url: 'https://github.com/iam-veeramalla/Jenkins-Zero-To-Hero.git'
       }
     }
-   stage('Build and Test') {
+  stage('Build and Test') {
     steps {
-        sh '''
-            echo "Current workspace:"
-            pwd
-
-            echo "Workspace files:"
-            ls -la
-
-            echo "Project structure:"
-            find . -maxdepth 4 -type f -name pom.xml
-        '''
+        dir('Jenkins-Zero-To-Hero/java-maven-sonar-argocd-helm-k8s/spring-boot-app') {
+            sh 'mvn clean package'
+        }
     }
+}
 }
     stage('Static Code Analysis') {
       environment {
